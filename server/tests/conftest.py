@@ -1,4 +1,5 @@
 import json
+import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from uuid import uuid4
@@ -23,6 +24,15 @@ GATEWAY_ADDRESS = "a0:b7:65:12:34:56"
 GATEWAY_KEY = "0f6b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
 
 MCP_TOKEN = "9c1e4b7a2d5f8e0b3c6a9d2f5e8b1c4a7d0f3e6b9c2a5d8f1e4b7c0a3d6f9e2b"
+
+
+@pytest.fixture(autouse=True)
+def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Settings read the environment, and a developer's shell may hold the
+    real Sentry DSN. A test sees only the settings it builds."""
+    for name in list(os.environ):
+        if name.startswith(("SCALE_", "SENTRY_")):
+            monkeypatch.delenv(name)
 
 
 @pytest.fixture

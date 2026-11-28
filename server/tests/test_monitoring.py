@@ -81,3 +81,10 @@ def test_given_a_release_when_monitoring_starts_then_everything_names_it(setting
 
     assert len(sent.releases()) >= 3
     assert set(sent.releases()) == {"abc123"}
+
+
+def test_given_a_shell_with_a_sentry_dsn_when_a_test_builds_settings_then_monitoring_stays_off(
+    settings: Settings,
+) -> None:
+    assert settings.sentry_dsn is None
+    assert settings.sentry_browser_dsn is None
