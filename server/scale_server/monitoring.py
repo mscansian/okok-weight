@@ -23,7 +23,7 @@ def start(settings: Settings) -> None:
         log.info("error monitoring off")
         return
 
-    sentry_sdk.init(
+    client = sentry_sdk.Client(
         dsn=settings.sentry_dsn,
         environment=settings.environment,
         release=settings.release,
@@ -45,8 +45,11 @@ def start(settings: Settings) -> None:
     )
     # Given no release, the SDK takes the checkout's HEAD for one, even when
     # the checkout has changes HEAD does not hold. The release is only ever
-    # the one the build was given.
-    sentry_sdk.get_client().options["release"] = settings.release
+    # the one the build was given. This is what sentry_sdk.init does, with the
+    # release put back before the client is installed: installing it copies
+    # the release onto every span and log.
+    client.options["release"] = settings.release
+    sentry_sdk.get_global_scope().set_client(client)
     log.info("error monitoring on", extra={"environment": settings.environment, "release": settings.release})
 
 
