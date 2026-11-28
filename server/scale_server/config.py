@@ -28,6 +28,19 @@ class Settings(BaseSettings):
     # what a checkout running tests or a local server wants.
     sentry_dsn: str | None = None
 
+    # Where the pages send their own errors and traces. It is a separate Sentry
+    # project from the server's. Unset leaves the pages without error monitoring.
+    sentry_browser_dsn: str | None = None
+
+    # What Sentry files everything under. Only an image built by deploy.sh is
+    # prod, so anything else running is local.
+    environment: Literal["prod", "local"] = "local"
+
+    # The commit this build was made from. deploy.sh sets it only when the
+    # checkout has no uncommitted changes, so a release always names code that
+    # exists in git.
+    release: str | None = None
+
     host: str = "0.0.0.0"
     port: int = Field(default=8080, ge=1, le=65535)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"

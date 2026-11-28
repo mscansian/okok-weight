@@ -29,7 +29,12 @@ CallNext = Callable[[Request], Awaitable[Response]]
 
 
 class RequestContext(BaseHTTPMiddleware):
-    """Gives the request an id, then sums it up in a single log line."""
+    """Gives the request an id, and logs the request only when it fails.
+
+    A request that succeeds gets no line of its own. Its method, path, status
+    and duration are in its trace, and what it did is in the lines its route
+    logs.
+    """
 
     async def dispatch(self, request: Request, call_next: CallNext) -> Response:
         supplied = request.headers.get(REQUEST_ID_HEADER, "")
@@ -46,7 +51,6 @@ class RequestContext(BaseHTTPMiddleware):
                 raise
 
             response.headers[REQUEST_ID_HEADER] = current
-            log.info("request completed", extra=self._context(request, started) | {"status": response.status_code})
             return response
         finally:
             logs.request_id.reset(token)

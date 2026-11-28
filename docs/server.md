@@ -226,6 +226,15 @@ With `SCALE_SENTRY_DSN` set, the server sends to Sentry:
 Request bodies and MCP tool arguments and results stay out of Sentry. Without
 the DSN, nothing is sent.
 
+With `SCALE_SENTRY_BROWSER_DSN` set, the pages send their own errors and traces
+to that project, and a replay of any session that hits an error. Replays mask
+all text on the page.
+
+Everything is filed under `SCALE_ENVIRONMENT`, `prod` or `local`, and tagged
+with `SCALE_RELEASE`, the commit the image was built from. `deploy.sh` sets all
+three. It builds with `prod`, and leaves the release out when the checkout has
+uncommitted changes. An image built any other way is `local` with no release.
+
 ## Configuration
 
 | Variable | Required | Default | What it is |
@@ -234,6 +243,9 @@ the DSN, nothing is sent.
 | `SCALE_GATEWAY_KEY` | yes | — | the key deliveries are signed with, the same one the gateway was provisioned with. At least 32 characters |
 | `SCALE_MCP_TOKEN` | yes | — | the bearer token MCP clients send to `/mcp`. At least 32 characters |
 | `SCALE_SENTRY_DSN` | no | — | the Sentry project errors, logs and traces go to. Unset, nothing is sent |
+| `SCALE_SENTRY_BROWSER_DSN` | no | — | the Sentry project the pages send their errors and traces to. Unset, the pages send nothing |
+| `SCALE_ENVIRONMENT` | no | `local` | `prod` or `local`, the environment Sentry files everything under |
+| `SCALE_RELEASE` | no | — | the commit the server was built from, as Sentry's release |
 | `SCALE_HOST` | no | `0.0.0.0` | interface to bind |
 | `SCALE_PORT` | no | `8080` | port to bind |
 | `SCALE_LOG_LEVEL` | no | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |

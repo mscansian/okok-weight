@@ -27,11 +27,20 @@ RUN groupadd --gid 1000 scale \
 
 COPY --from=build --chown=scale:scale /app /app
 
+# deploy.sh passes these. An image built any other way is local and names no
+# release.
+ARG SCALE_ENVIRONMENT=local
+ARG SCALE_RELEASE=
+ARG SCALE_SENTRY_BROWSER_DSN=
+
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     SCALE_DB_PATH=/data/weights.db \
     SCALE_HOST=0.0.0.0 \
-    SCALE_PORT=8080
+    SCALE_PORT=8080 \
+    SCALE_ENVIRONMENT=$SCALE_ENVIRONMENT \
+    SCALE_RELEASE=$SCALE_RELEASE \
+    SCALE_SENTRY_BROWSER_DSN=$SCALE_SENTRY_BROWSER_DSN
 
 # The weigh-in history is the one thing worth surviving the container.
 VOLUME /data

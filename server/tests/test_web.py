@@ -1,8 +1,11 @@
+import json
 import re
 
 from fastapi.testclient import TestClient
 
 from scale_server import web
+from scale_server.config import Settings
+from scale_server.main import create_app
 
 
 def test_given_the_root_when_asked_for_then_the_page_is_served(client: TestClient) -> None:
@@ -67,7 +70,7 @@ def test_given_a_page_when_it_asks_for_its_files_then_the_urls_carry_a_version(c
     assert versions != {web.ASSET_TOKEN}
 
     asked_for = re.findall(r'(?:href|src)="(/static/[\w./-]+\?v=\w+)"', page)
-    assert len(asked_for) == 4
+    assert len(asked_for) == 6
     for url in asked_for:
         assert client.get(url).status_code == 200, url
 
@@ -119,3 +122,32 @@ def test_given_a_board_page_when_the_api_route_is_asked_for_then_it_still_answer
     """Three things are called devices now, and only two of them are the API."""
     assert client.get("/api/v1/devices/a0:b7:65:12:34:56/pings").json()["total"] == 0
     assert "text/html" in client.get("/devices/a0:b7:65:12:34:56").headers["content-type"]
+
+
+def test_given_a_browser_dsn_when_a_page_is_served_then_it_carries_the_monitoring_settings(
+    settings: Settings,
+) -> None:
+    configured = settings.model_copy(
+        update={"sentry_browser_dsn": "https://key@sentry.example/1", "environment": "prod", "release": "abc123"}
+    )
+
+    with TestClient(create_app(configured)) as client:
+        page = client.get("/").text
+
+    found = re.search(r'<script type="application/json" id="monitoring-settings">(.*?)</script>', page)
+    assert found is not None
+    assert json.loads(found.group(1)) == {
+        "dsn": "https://key@sentry.example/1",
+        "environment": "prod",
+        "release": "abc123",
+    }
+
+
+def test_given_no_browser_dsn_when_a_page_is_served_then_monitoring_has_nothing_to_send_to(
+    client: TestClient,
+) -> None:
+    page = client.get("/devices").text
+
+    found = re.search(r'<script type="application/json" id="monitoring-settings">(.*?)</script>', page)
+    assert found is not None
+    assert json.loads(found.group(1))["dsn"] is None

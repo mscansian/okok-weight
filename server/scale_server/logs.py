@@ -44,8 +44,7 @@ class JSONFormatter(logging.Formatter):
 def logging_config(level: str) -> dict[str, Any]:
     """A dictConfig that routes uvicorn's own loggers through the same formatter.
 
-    Uvicorn's access log is left off: the request middleware emits one line per
-    request with the fields that log actually lacks.
+    Uvicorn's access log is left off: every request is already in its trace.
     """
     return {
         "version": 1,

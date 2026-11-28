@@ -1,16 +1,17 @@
 """The pages a person opens, as against the API the gateway posts to.
 
 Both pages are files. Everything on them is drawn by the browser from the same
-JSON routes a curl would use, so there is nothing for the server to fill in
-before they go out — and nothing on them that is not also available to whoever
-would rather ask for the JSON.
+JSON routes a curl would use. The server fills in only the version of their
+files and the settings for their error monitoring, so nothing on them is
+hidden from whoever would rather ask for the JSON.
 """
 
 import hashlib
+import json
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Path as PathParam
+from fastapi import APIRouter, Path as PathParam, Request
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -20,6 +21,9 @@ STATIC_DIR = Path(__file__).parent / "static"
 
 # What the pages write into the urls they fetch their own files from.
 ASSET_TOKEN = "__ASSETS__"
+
+# Where the pages hold the settings their error monitoring starts from.
+MONITORING_TOKEN = "__MONITORING__"
 
 
 def _asset_version() -> str:
@@ -50,8 +54,23 @@ assets = StaticFiles(directory=STATIC_DIR)
 router = APIRouter()
 
 
-def _page(name: str) -> HTMLResponse:
-    html = (STATIC_DIR / name).read_text(encoding="utf-8").replace(ASSET_TOKEN, ASSET_VERSION)
+def _monitoring_settings(request: Request) -> str:
+    """What the pages hand Sentry, as JSON fit to sit inside a script element.
+
+    A `<` is escaped, so no value can close the element it is written into.
+    """
+    settings = request.app.state.settings
+    found = {"dsn": settings.sentry_browser_dsn, "environment": settings.environment, "release": settings.release}
+    return json.dumps(found).replace("<", "\\u003c")
+
+
+def _page(name: str, request: Request) -> HTMLResponse:
+    html = (
+        (STATIC_DIR / name)
+        .read_text(encoding="utf-8")
+        .replace(ASSET_TOKEN, ASSET_VERSION)
+        .replace(MONITORING_TOKEN, _monitoring_settings(request))
+    )
     # The page is what carries the versioned urls, so a page held in a cache
     # would go on asking for the files it was written against.
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
@@ -59,23 +78,23 @@ def _page(name: str) -> HTMLResponse:
 
 # Kept out of the schema, which is about the API.
 @router.get("/", include_in_schema=False)
-def weight_page() -> HTMLResponse:
+def weight_page(request: Request) -> HTMLResponse:
     """The weight monitor: the last weigh-in, the trend, the history."""
-    return _page("index.html")
+    return _page("index.html", request)
 
 
 @router.get("/devices", include_in_schema=False)
-def devices_page() -> HTMLResponse:
+def devices_page(request: Request) -> HTMLResponse:
     """Everything the gateways last reported about themselves."""
-    return _page("devices.html")
+    return _page("devices.html", request)
 
 
 @router.get("/devices/{address}", include_in_schema=False)
-def device_page(address: Annotated[str, PathParam(pattern=BLUETOOTH_ADDRESS)]) -> HTMLResponse:
+def device_page(request: Request, address: Annotated[str, PathParam(pattern=BLUETOOTH_ADDRESS)]) -> HTMLResponse:
     """One board, at length: the runs it has had, and every ping behind them.
 
     The address is in the path rather than a query, so a board under suspicion
     is a link somebody can send. The page reads it back out of the url — nothing
     here is filled in before the file goes out.
     """
-    return _page("device.html")
+    return _page("device.html", request)

@@ -25,6 +25,8 @@ def start(settings: Settings) -> None:
 
     sentry_sdk.init(
         dsn=settings.sentry_dsn,
+        environment=settings.environment,
+        release=settings.release,
         traces_sampler=sample_trace,
         integrations=[
             # Every log line from INFO up goes to Sentry as a log, and every one
@@ -41,7 +43,11 @@ def start(settings: Settings) -> None:
             "http_headers": {"request": {"mode": "denylist", "terms": ["signature"]}},
         },
     )
-    log.info("error monitoring on")
+    # Given no release, the SDK takes the checkout's HEAD for one, even when
+    # the checkout has changes HEAD does not hold. The release is only ever
+    # the one the build was given.
+    sentry_sdk.get_client().options["release"] = settings.release
+    log.info("error monitoring on", extra={"environment": settings.environment, "release": settings.release})
 
 
 def sample_trace(context: dict[str, Any]) -> float:
