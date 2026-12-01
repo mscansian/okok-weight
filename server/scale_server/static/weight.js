@@ -105,6 +105,25 @@ function band(points) {
   return { edge, fill: `${edge} L ${right} ${PLOT.height} L ${left} ${PLOT.height} Z` }
 }
 
+// A random version 4 UUID. crypto.randomUUID would do, but browsers offer it
+// only on https and localhost, and this page is also opened over plain http on
+// the LAN.
+function uuid() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+// A moment as a datetime-local input writes it: the reader's own wall clock,
+// to the minute, with no offset.
+function localMinute(date) {
+  const pad = (value) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 // The weigh-in under the pointer, by horizontal distance alone: the finger is
 // somewhere in a tall plot, and what it is pointing at is a moment in time.
 function nearestPoint(points, event) {
@@ -122,6 +141,9 @@ document.addEventListener('alpine:init', () => {
     reporting: 0,
     loading: true,
     fetching: false,
+    // The weigh-in being typed in by hand, or null while the form is closed.
+    entry: null,
+    saving: false,
     problem: null,
     checkedAt: null,
     span: 0,
@@ -244,6 +266,9 @@ document.addEventListener('alpine:init', () => {
     // How long the gateway sat on this weigh-in before the server got it, which
     // is the only trace an outage at the gateway leaves in the history.
     lag(reading) {
+      // A weigh-in typed in by hand was never held: it was entered whenever
+      // somebody got round to it.
+      if (reading.address === null) return ''
       const waited = new Date(reading.recorded_at) - new Date(reading.measured_at)
       return waited > HELD_THRESHOLD_MS ? duration(waited) : ''
     },
@@ -270,6 +295,41 @@ document.addEventListener('alpine:init', () => {
         this.problem = `could not reach the server — ${reason(error)}`
       } finally {
         this.loading = false
+      }
+    },
+
+    // The id is minted as the form opens, so a save that is sent twice (a
+    // double click, a retry after a lost response) stays one weigh-in.
+    startEntry() {
+      const now = localMinute(new Date())
+      this.entry = { id: uuid(), weight: '', when: now, latest: now }
+    },
+
+    async saveEntry() {
+      this.saving = true
+      try {
+        const response = await fetch('/api/v1/readings/manual', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event_id: this.entry.id,
+            weight_kg: Number(this.entry.weight),
+            // The input holds the reader's wall clock with no offset, and Date
+            // reads a string like that as local time.
+            measured_at: new Date(this.entry.when).toISOString(),
+          }),
+        })
+        if (response.status === 422) throw new Error('the weight must be under 500 kg and the time not in the future')
+        if (!response.ok) throw new Error(`the server answered ${response.status}`)
+
+        this.entry = null
+        this.problem = null
+        await this.load()
+      } catch (error) {
+        // The form stays open with what was typed, so nothing is lost.
+        this.problem = `could not save the weigh-in — ${reason(error)}`
+      } finally {
+        this.saving = false
       }
     },
 

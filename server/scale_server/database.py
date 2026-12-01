@@ -187,6 +187,39 @@ MIGRATIONS: list[tuple[str, ...]] = [
         "UPDATE device_pings SET scale_addresses = json_array(scale_address) WHERE scale_address IS NOT NULL",
         "ALTER TABLE device_pings DROP COLUMN scale_address",
     ),
+    (
+        # A weigh-in can be typed in by hand, and then no scale was stood on, so
+        # the scale address becomes nullable. SQLite cannot drop a NOT NULL in
+        # place, so the table is rebuilt and its rows copied across.
+        """
+        CREATE TABLE readings_rebuilt (
+            id              TEXT NOT NULL PRIMARY KEY,
+            -- The id the sender gave this weigh-in, which it repeats when it
+            -- repeats a delivery, so a repeat lands on the row the first
+            -- delivery wrote instead of beside it. The gateway mints it for a
+            -- weigh-in it heard, and the weight page for one typed in by hand.
+            device_event_id TEXT NOT NULL UNIQUE,
+            -- Which scale was stood on. Null for a weigh-in typed in by hand.
+            -- The pattern holds the column to the one spelling of an address,
+            -- so readings from one scale group together however the gateway
+            -- wrote it.
+            scale_address   TEXT CHECK (scale_address LIKE '__:__:__:__:__:__'),
+            weight_kg       REAL NOT NULL CHECK (weight_kg > 0 AND weight_kg < 500),
+            -- When the weigh-in happened, against when it reached the server.
+            -- Readings are ordered by the former, and that ordering is
+            -- chronological only while every value is a fixed-width UTC
+            -- timestamp, which is what the patterns pin down.
+            measured_at     TEXT NOT NULL CHECK (measured_at LIKE '____-__-__T__:__:__%Z'),
+            recorded_at     TEXT NOT NULL CHECK (recorded_at LIKE '____-__-__T__:__:__%Z')
+        )
+        """,
+        "INSERT INTO readings_rebuilt SELECT id, device_event_id, scale_address, weight_kg, measured_at, recorded_at "
+        "FROM readings",
+        "DROP TABLE readings",
+        "ALTER TABLE readings_rebuilt RENAME TO readings",
+        "CREATE INDEX readings_by_recency ON readings (measured_at DESC, id DESC)",
+        "CREATE INDEX readings_by_scale ON readings (scale_address, measured_at DESC, id DESC)",
+    ),
 ]
 
 

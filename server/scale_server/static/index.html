@@ -150,10 +150,35 @@
   <section class="card">
     <header class="card-head">
       <h2>history</h2>
+      <!-- Holds the right edge for the button even when there is no count. -->
+      <span class="grow"></span>
       <p class="range" x-show="readings.length">
         <span x-text="readings.length"></span> of <span x-text="total"></span>
       </p>
+      <button type="button" class="add" x-show="!entry" @click="startEntry()">+ add</button>
     </header>
+
+    <!-- For a weigh-in the gateway never heard: a scale somewhere else, or a
+         day the gateway was off. -->
+    <form class="entry" x-show="entry" @submit.prevent="saveEntry()" @keydown.escape="entry = null">
+      <template x-if="entry">
+        <div class="entry-fields">
+          <label>
+            <span>kg</span>
+            <input type="number" inputmode="decimal" step="0.01" min="0.01" max="499.99" required
+                   x-model="entry.weight" x-init="$nextTick(() => $el.focus())">
+          </label>
+          <label>
+            <span>when</span>
+            <input type="datetime-local" required x-model="entry.when" :max="entry.latest">
+          </label>
+          <div class="entry-actions">
+            <button type="button" @click="entry = null">cancel</button>
+            <button type="submit" :disabled="saving" x-text="saving ? 'saving&hellip;' : 'save'"></button>
+          </div>
+        </div>
+      </template>
+    </form>
 
     <ol class="log">
       <template x-for="(reading, i) in readings" :key="reading.id">
@@ -173,6 +198,12 @@
                 <span class="tip-key">weighed</span>
                 <span x-text="full(reading.measured_at)"></span>
               </span>
+              <template x-if="reading.address === null">
+                <span class="tip-row">
+                  <span class="tip-key">source</span>
+                  <span>entered by hand</span>
+                </span>
+              </template>
               <template x-if="lag(reading)">
                 <span class="tip-row">
                   <span class="tip-key">delivered</span>

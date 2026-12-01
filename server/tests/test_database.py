@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
 
@@ -130,3 +131,25 @@ def test_given_an_address_that_is_not_canonical_when_inserted_then_the_schema_re
         )
 
     connection.close()
+
+
+def test_given_readings_from_before_manual_entry_when_migrated_then_they_survive_the_rebuild(tmp_path: Path) -> None:
+    db_path = tmp_path / "weights.db"
+    with closing(database.connect(db_path)) as connection:
+        for version, statements in enumerate(database.MIGRATIONS[:-1], start=1):
+            for statement in statements:
+                connection.execute(statement)
+            connection.execute(f"PRAGMA user_version = {version}")
+        connection.execute(
+            _INSERT,
+            ("d3b0", str(uuid4()), "08:b8:d0:12:34:56", 72.0, "2026-08-29T18:00:00.000Z", "2026-08-29T18:00:00.000Z"),
+        )
+
+    database.migrate(db_path)
+
+    with closing(database.connect(db_path)) as connection:
+        stored = connection.execute("SELECT id, scale_address, weight_kg FROM readings").fetchall()
+        assert [tuple(row) for row in stored] == [("d3b0", "08:b8:d0:12:34:56", 72.0)]
+        connection.execute(
+            _INSERT, ("d3b1", str(uuid4()), None, 71.0, "2026-08-30T18:00:00.000Z", "2026-08-30T18:00:00.000Z")
+        )

@@ -54,8 +54,9 @@ the JSON routes below, which have no authentication.
 ## What is not protected
 
 The read routes have no authentication, so anyone with the URL can browse your
-weight history on the weight page. `PUT /api/v1/devices/{address}` has no
-authentication either. The page doesn't create that hole, but it makes it easy
+weight history on the weight page. `PUT /api/v1/devices/{address}` and
+`POST /api/v1/readings/manual` have no authentication either, so anyone who
+can reach the server can add a weigh-in to your history. The page doesn't create that hole, but it makes it easy
 to find. Put auth in front of the server before you give it a public hostname.
 
 ## Where the secrets live

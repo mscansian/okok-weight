@@ -1,4 +1,5 @@
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
@@ -223,3 +224,58 @@ def test_given_a_weigh_in_reporting_its_locks_when_posted_then_it_lands(
     assert post(weigh_in(72.35) | {"locks": 18}).status_code == 201
     assert post(weigh_in(71.0)).status_code == 201
     assert post(weigh_in(70.0) | {"locks": -1}).status_code == 422
+
+
+def test_given_a_weight_typed_in_by_hand_when_posted_then_it_lands_at_the_moment_it_names(
+    client: TestClient, post: Delivery, weigh_in: WeighInBuilder
+) -> None:
+    assert post(weigh_in(72.0)).status_code == 201
+    body = {"event_id": str(uuid4()), "weight_kg": 71.4, "measured_at": "2026-03-02T07:30:00-03:00"}
+
+    response = client.post("/api/v1/readings/manual", json=body)
+
+    assert response.status_code == 201
+    created = response.json()
+    assert created["address"] is None
+    assert datetime.fromisoformat(created["measured_at"]) == datetime(2026, 3, 2, 10, 30, tzinfo=UTC)
+    listed = client.get("/api/v1/readings").json()
+    assert [item["weight_kg"] for item in listed["items"]] == [72.0, 71.4]
+
+
+def test_given_a_manual_weigh_in_already_saved_when_saved_again_then_it_stays_one_reading(
+    client: TestClient,
+) -> None:
+    body = {"event_id": str(uuid4()), "weight_kg": 71.4, "measured_at": "2026-03-02T07:30:00-03:00"}
+    first = client.post("/api/v1/readings/manual", json=body)
+
+    repeat = client.post("/api/v1/readings/manual", json=body)
+
+    assert first.status_code == 201
+    assert repeat.status_code == 200
+    assert repeat.json() == first.json()
+    assert client.get("/api/v1/readings").json()["total"] == 1
+
+
+def test_given_a_manual_weigh_in_in_the_future_when_posted_then_it_is_rejected(client: TestClient) -> None:
+    tomorrow = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    body = {"event_id": str(uuid4()), "weight_kg": 71.4, "measured_at": tomorrow}
+
+    assert client.post("/api/v1/readings/manual", json=body).status_code == 422
+
+
+def test_given_a_manual_weigh_in_without_an_offset_when_posted_then_it_is_rejected(client: TestClient) -> None:
+    body = {"event_id": str(uuid4()), "weight_kg": 71.4, "measured_at": "2026-03-02T07:30:00"}
+
+    assert client.post("/api/v1/readings/manual", json=body).status_code == 422
+
+
+def test_given_manual_and_scale_weigh_ins_when_listed_by_scale_then_only_the_scales_come_back(
+    client: TestClient, post: Delivery, weigh_in: WeighInBuilder
+) -> None:
+    assert post(weigh_in(72.0)).status_code == 201
+    body = {"event_id": str(uuid4()), "weight_kg": 71.4, "measured_at": "2026-03-02T07:30:00-03:00"}
+    assert client.post("/api/v1/readings/manual", json=body).status_code == 201
+
+    listed = client.get("/api/v1/readings", params={"address": "08:b8:d0:12:34:56"}).json()
+
+    assert [item["weight_kg"] for item in listed["items"]] == [72.0]

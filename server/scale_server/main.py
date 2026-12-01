@@ -24,6 +24,7 @@ from scale_server.models import (
     DevicePing,
     DevicePingPage,
     Health,
+    ManualWeighIn,
     Reading,
     ReadingPage,
     WeighIn,
@@ -118,6 +119,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 # A count near one is a gateway that heard the end of this
                 # weigh-in only just in time.
                 "locks": body.locks,
+            },
+        )
+        return reading
+
+    @api.post("/readings/manual", status_code=201)
+    def record_manual_reading(body: ManualWeighIn, response: Response, connection: Connection) -> Reading:
+        """Takes one weigh-in typed in by hand, timed at whatever moment it names.
+
+        Unsigned, like the rest of what the weight page sends: see the security
+        docs for what that leaves open.
+        """
+        reading, created = readings.record_by_hand(connection, body.event_id, body.weight_kg, body.measured_at)
+        if not created:
+            response.status_code = 200
+        log.info(
+            "manual weigh-in recorded" if created else "manual weigh-in already recorded",
+            extra={
+                "reading_id": str(reading.id),
+                "event_id": str(body.event_id),
+                "weight_kg": reading.weight_kg,
+                "measured_at": reading.measured_at.isoformat(),
             },
         )
         return reading

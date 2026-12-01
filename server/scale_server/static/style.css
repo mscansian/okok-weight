@@ -550,6 +550,83 @@ a.quiet:hover { color: var(--text); }
 .tip-key { color: var(--dimmer); }
 .tip em { font-style: normal; color: var(--accent); margin-left: 6px; }
 
+/* ─────────────  a weigh-in typed in by hand  ───────────── */
+
+.add {
+  border: 1px solid var(--line-firm);
+  border-radius: 999px;
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 4px 11px;
+  cursor: pointer;
+}
+.add:hover { background: var(--well); }
+.entry { margin-bottom: 14px; }
+
+.entry-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--well);
+}
+
+.entry label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.entry input {
+  padding: 7px 9px;
+  border: 1px solid var(--line-firm);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.9rem;
+  color-scheme: dark;
+}
+.entry input[type='number'] { width: 7.5em; }
+.entry input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.entry-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.entry-actions button {
+  border: 1px solid var(--line-firm);
+  border-radius: 7px;
+  background: none;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 7px 12px;
+  cursor: pointer;
+}
+.entry-actions button[type='submit'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #14180a;
+}
+.entry-actions button:disabled { opacity: 0.6; cursor: default; }
+
 .more {
   margin-top: 14px;
   width: 100%;

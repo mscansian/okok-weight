@@ -38,6 +38,7 @@ curl localhost:8080/api/v1/readings
 |---|---|
 | `POST /api/v1/readings` | stores one weigh-in |
 | `GET /api/v1/readings` | the history, newest first, `?address=&limit=&offset=` |
+| `POST /api/v1/readings/manual` | stores one weigh-in typed in by hand |
 | `POST /api/v1/devices/{address}/ping` | stores a gateway's report that it is alive |
 | `GET /api/v1/devices` | every gateway that has ever pinged |
 | `GET /api/v1/devices/{address}` | one gateway |
@@ -58,6 +59,23 @@ scale shows it, the change since the one before, a chart of readings over time,
 and the history below that. Hover over a date in the history to see exactly
 when the weigh-in happened and, if the gateway had to hold it, how long it
 waited.
+
+To add a weigh-in the gateway never heard, click **+ add** above the history.
+Type the weight and pick the date and time it was taken, which starts at now.
+The page posts it to `POST /api/v1/readings/manual`:
+
+```
+curl -X POST localhost:8080/api/v1/readings/manual \
+  -H 'Content-Type: application/json' \
+  -d '{"event_id": "6f1c…", "weight_kg": 72.1, "measured_at": "2026-11-28T08:30:00-03:00"}'
+```
+
+`measured_at` must carry its offset and can't be more than five minutes in the
+future. A manual reading has `address` set to `null`, so filtering the history
+by a scale's address leaves it out. Its `recorded_at` is when you entered it.
+Sending the same `event_id` again returns the first reading with `200`, so a
+double click stores one weigh-in. There is no way to edit or delete a reading
+yet, so a typo stays in the history until you remove it with `sqlite3`.
 
 `/devices` shows the gateways, and is deliberately more raw. It has one row per
 board, with every field named as the API names it and a readable value next to

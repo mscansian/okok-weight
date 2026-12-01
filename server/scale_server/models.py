@@ -1,10 +1,10 @@
 """What the gateway sends and what the API answers with."""
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # The gateway derives the address from the advertisement it decoded, and it only
 # ever posts the one it was provisioned to listen for. The same shape names the
@@ -82,6 +82,36 @@ class WeighIn(BaseModel):
     @classmethod
     def one_spelling(cls, value: str) -> str:
         return canonical_address(value)
+
+
+# How far ahead of this server's clock a browser's "now" may run.
+MANUAL_CLOCK_SKEW = timedelta(minutes=5)
+
+
+class ManualWeighIn(BaseModel):
+    """A weigh-in typed in by hand, for a weight the gateway never heard."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Minted by the page when the form opens, so a save sent twice stays one
+    # weigh-in, the same as a gateway repeating a delivery.
+    event_id: UUID
+
+    weight_kg: float = Field(gt=0, lt=500)
+
+    # When the weigh-in happened, as the person entering it says. It must carry
+    # its offset, because a bare time has no single moment to sort by.
+    measured_at: AwareDatetime
+
+    @field_validator("measured_at")
+    @classmethod
+    def not_in_the_future(cls, value: datetime) -> datetime:
+        """A weigh-in that has not happened yet is a typo. The browser's clock
+        sets "now" on the form, so a few minutes of drift from this server's
+        clock are let through."""
+        if value > datetime.now(UTC) + MANUAL_CLOCK_SKEW:
+            raise ValueError("a weigh-in cannot be in the future")
+        return value
 
 
 class DevicePing(BaseModel):
@@ -325,8 +355,8 @@ class DevicePingPage(BaseModel):
 class Reading(BaseModel):
     id: UUID
     event_id: UUID
-    # Which scale was stood on.
-    address: str
+    # Which scale was stood on. Null for a weigh-in typed in by hand.
+    address: str | None
     weight_kg: float
     # When the weigh-in happened, against when it reached the server. They agree
     # on a weigh-in delivered as it was taken, and differ by however long the

@@ -21,11 +21,7 @@ _COLUMNS = "id, device_event_id, scale_address, weight_kg, measured_at, recorded
 def record(
     connection: sqlite3.Connection, event_id: UUID, address: str, weight_kg: float, age_ms: int = 0
 ) -> tuple[Reading, bool]:
-    """Stores one weigh-in and reports whether it was new.
-
-    A gateway that repeats a delivery repeats the id it gave the weigh-in, which
-    makes the repeat a request for the reading it already produced rather than a
-    second trip to the scale.
+    """Stores one weigh-in from a gateway and reports whether it was new.
 
     Neither the scale nor the gateway keeps a clock, so the weigh-in is timed by
     taking the age the gateway reported off its arrival here. A gateway posting
@@ -35,14 +31,38 @@ def record(
     come off one reading of the clock, so a slow insert cannot separate them.
     """
     now = datetime.now(UTC)
-    measured_at = now - timedelta(milliseconds=age_ms)
+    return _store(connection, event_id, address, weight_kg, now - timedelta(milliseconds=age_ms), now)
+
+
+def record_by_hand(
+    connection: sqlite3.Connection, event_id: UUID, weight_kg: float, measured_at: datetime
+) -> tuple[Reading, bool]:
+    """Stores one weigh-in typed in by hand and reports whether it was new.
+
+    No scale was involved, so it has no address. It is timed by what the person
+    entered, and `recorded_at` says when they entered it.
+    """
+    return _store(connection, event_id, None, weight_kg, measured_at.astimezone(UTC), datetime.now(UTC))
+
+
+def _store(
+    connection: sqlite3.Connection,
+    event_id: UUID,
+    address: str | None,
+    weight_kg: float,
+    measured_at: datetime,
+    recorded_at: datetime,
+) -> tuple[Reading, bool]:
+    """A sender that repeats a delivery repeats the id it gave the weigh-in,
+    which makes the repeat a request for the reading it already produced rather
+    than a second weigh-in."""
     reading = Reading(
         id=uuid4(),
         event_id=event_id,
         address=address,
         weight_kg=weight_kg,
         measured_at=measured_at,
-        recorded_at=now,
+        recorded_at=recorded_at,
     )
 
     with transaction(connection):
@@ -55,7 +75,7 @@ def record(
                 address,
                 weight_kg,
                 measured_at.strftime(TIMESTAMP_FORMAT),
-                now.strftime(TIMESTAMP_FORMAT),
+                recorded_at.strftime(TIMESTAMP_FORMAT),
             ),
         ).fetchone()
 
